@@ -19,18 +19,18 @@ jobs:
           packages: platform-tools
       - name: Install Android SDK packages
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-35" "platforms;android-30" "build-tools;35.0.0" "ndk;27.2.12479018"
-      - name: Install cargo-apk
-        run: cargo install cargo-apk --locked
-      - name: Build ARM64 APK
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - name: Install Macroquad Android builder
+        run: cargo install cargo-quad-apk --locked
+      - name: Build ARM64 APK with Miniquad runtime
         env:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
-        run: cargo apk build --lib --target aarch64-linux-android
+        run: cargo quad-apk build
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ListStudio-Android-APK
-          path: target/debug/apk/liststudio.apk
+          path: target/android-artifacts/debug/apk/*.apk
           if-no-files-found: error
           retention-days: 14
