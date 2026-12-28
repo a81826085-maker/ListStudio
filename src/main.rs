@@ -1,5 +1,7 @@
 use macroquad::prelude::*;
 
+mod roblox_oauth;
+
 const BG: Color = Color::new(0.075, 0.085, 0.105, 1.0);
 const PANEL: Color = Color::new(0.115, 0.13, 0.16, 1.0);
 const PANEL2: Color = Color::new(0.15, 0.17, 0.21, 1.0);
