@@ -28,7 +28,7 @@ let user = session.current_user().await?;
 println!("Signed in as {} (@{})", user.display_name, user.name);
 ```
 
-Import the module with `use crate::roblox_session::RobloxSession;`.
+Enable the module with Cargo feature `roblox-session`, then import it with `use crate::roblox_session::RobloxSession;`. The default Android APK intentionally excludes this unfinished networking module until secure Android credential storage and UI exist.
 
 ## Android status
 
