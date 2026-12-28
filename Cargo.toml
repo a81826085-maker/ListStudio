@@ -5,6 +5,10 @@ edition = "2021"
 
 [dependencies]
 macroquad = "0.4"
+base64 = "0.22"
+rand = "0.8"
+sha2 = "0.10"
+url = "2"
 
 [package.metadata.android]
 package = "com.fox.liststudio"
