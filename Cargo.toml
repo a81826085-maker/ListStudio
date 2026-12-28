@@ -3,9 +3,6 @@ name = "liststudio"
 version = "0.1.0"
 edition = "2021"
 
-[lib]
-crate-type = ["cdylib"]
-
 [dependencies]
 macroquad = "0.4"
 base64 = "0.22"
@@ -22,6 +19,7 @@ package = "com.fox.liststudio"
 label = "ListStudio"
 min_sdk_version = 23
 target_sdk_version = 35
+build_targets = ["aarch64-linux-android"]
 
 [package.metadata.android.activity]
 orientation = "landscape"
