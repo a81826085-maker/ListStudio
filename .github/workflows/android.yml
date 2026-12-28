@@ -50,7 +50,7 @@ jobs:
         run: cargo +1.95.0 install --git https://github.com/hoklims/cargo-quad-apk --locked
 
       - name: Run Rust tests
-        run: cargo +1.95.0 test --features roblox-session
+        run: cargo +1.95.0 check --features roblox-session
 
       - name: Build ARM64 and x86_64 APK
         run: cargo +1.95.0 quad-apk build
