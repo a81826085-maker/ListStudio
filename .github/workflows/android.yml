@@ -43,9 +43,9 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
       - name: Install Rust-compatible Macroquad Android builder
-        run: cargo +1.95.0 install --git https://github.com/hoklims/cargo-quad-apk --locked
+        run: cargo +1.95.0 install --git https://github.com/hoklims/cargo-quad-apk cargo-quad-apk --locked
 
-      - name: Run Rust tests
+      - name: Compile Rust code and optional Roblox session module
         run: cargo +1.95.0 check --features roblox-session
 
       - name: Build ARM64 and x86_64 APK
