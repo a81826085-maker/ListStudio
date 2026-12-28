@@ -31,6 +31,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ListStudio-Android-APK
-          path: target/aarch64-linux-android/debug/apk/*.apk
+          path: target/debug/apk/liststudio.apk
           if-no-files-found: error
           retention-days: 14
