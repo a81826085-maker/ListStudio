@@ -15,3 +15,8 @@ Every push to `main` starts the Android build workflow. The APK is uploaded as t
 
 ## Current limitations
 This is an early interface prototype, not a full Roblox Studio replacement. It does not yet import Roblox places, execute Luau scripts, provide full 3D object manipulation, or publish experiences. It is an independent implementation and does not include RuStudio source code.
+
+
+## Roblox account connection
+
+The project now includes the first secure OAuth 2.0 + PKCE authorization-URL module in `src/roblox_oauth.rs`. It is only the first integration step: browser launch, Android callback handling, token exchange, secure token storage, profile UI, and publishing are not yet wired up. See [docs/ROBLOX_OAUTH.md](docs/ROBLOX_OAUTH.md). ListStudio never needs the user's Roblox password.
