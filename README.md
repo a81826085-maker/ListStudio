@@ -1,22 +1,28 @@
 # ListStudio
 
-An independent Rust/Android editor prototype with a Roblox-Studio-inspired workspace layout.
+An independent Android editor prototype with a Roblox-Studio-inspired workspace layout.
 
-## Prototype features
-- Landscape Android application shell
-- Explorer panel and selectable scene objects
-- Scene viewport preview with a grid and baseplate
-- Properties panel
-- Select, Move, Rotate, Scale, Terrain and Add Part tool buttons
-- GitHub Actions workflow for an ARM64 Android APK build
+## Current prototype
 
-## Build
-Every push to `main` starts the Android build workflow. The APK is uploaded as the `ListStudio-Android-APK` workflow artifact.
+- Landscape Android app shell.
+- Explorer panel with selectable scene entries.
+- Scene preview with a grid and baseplate.
+- Properties panel.
+- Select, Move, Rotate, Scale, Terrain and Add Part tool buttons.
+- ARM64 and x86_64 Android build targets.
+- CI checks APK signature, Android manifest, native library ABIs and 16 KiB alignment.
+- CI installs and launches the APK on an Android 15 emulator and checks for startup crashes.
 
-## Current limitations
-This is an early interface prototype, not a full Roblox Studio replacement. It does not yet import Roblox places, execute Luau scripts, provide full 3D object manipulation, or publish experiences. It is an independent implementation and does not include RuStudio source code.
+## Build and verification
 
+Every push to `main` starts the Android workflow. A successful run produces the `ListStudio-Android-APK` artifact only after the APK passes static validation. A second job installs and launches it in an Android emulator.
 
-## Roblox account connection
+## Important limitations
 
-The project now includes the first secure OAuth 2.0 + PKCE authorization-URL module in `src/roblox_oauth.rs`. It is only the first integration step: browser launch, Android callback handling, token exchange, secure token storage, profile UI, and publishing are not yet wired up. See [docs/ROBLOX_OAUTH.md](docs/ROBLOX_OAUTH.md). ListStudio never needs the user's Roblox password.
+This is an early interface prototype, not a full Roblox Studio replacement. The viewport is currently a visual scene preview, not a complete interactive 3D editor. Move, Rotate, Scale and Terrain are interface controls only; full object transforms, mesh/model import, Luau execution, project save/open, Play simulation and Roblox publishing are not implemented yet.
+
+## Roblox account integration
+
+The project contains an optional native Roblox session networking module in `src/roblox_session.rs`. It is not connected to an Android login screen. Android Keystore storage and account UI are not implemented. Do not put a `.ROBLOSECURITY` cookie in source code, GitHub, issue reports or chat. The module is excluded from the default APK build and can be compiled explicitly with the `roblox-session` Cargo feature.
+
+ListStudio does not use OAuth in this project.
