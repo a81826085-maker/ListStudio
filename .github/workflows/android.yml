@@ -1,37 +1,186 @@
-name: Build ListStudio APK
+name: Build and test ListStudio Android APK
 
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
 
+env:
+  CARGO_TERM_COLOR: always
+  NDK_VERSION: "28.2.13676358"
+
 jobs:
   build:
+    name: Build and verify APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install pinned Rust toolchain and Android targets
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal
+          rustup target add --toolchain 1.95.0 aarch64-linux-android x86_64-linux-android
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
-          targets: aarch64-linux-android
-      - name: Set up Android SDK
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK and NDK
         uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
-      - name: Install Android SDK packages
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+            ndk;28.2.13676358
+
+      - name: Export Android toolchain paths
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
-      - name: Install Macroquad Android builder
-        run: cargo install cargo-quad-apk --locked
-      - name: Build ARM64 APK with Miniquad runtime
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
-          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
-        run: cargo quad-apk build
-      - name: Upload APK
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Install Rust-compatible Macroquad Android builder
+        run: cargo +1.95.0 install --git https://github.com/hoklims/cargo-quad-apk --locked
+
+      - name: Check formatting and Rust tests
+        run: |
+          cargo +1.95.0 fmt --all -- --check
+          cargo +1.95.0 test --locked
+
+      - name: Build ARM64 and x86_64 APK
+        run: cargo +1.95.0 quad-apk build
+
+      - name: Verify APK, signature, manifest and native libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$(find target/android-artifacts -path '*/apk/*.apk' ! -name '*_unaligned.apk' -print -quit)"
+          if [ -z "$apk" ]; then
+            echo "::error::No APK was produced"
+            find target/android-artifacts -maxdepth 5 -print || true
+            exit 1
+          fi
+          echo "APK=$apk"
+          ls -lh "$apk"
+
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0"
+          "$BUILD_TOOLS/apksigner" verify --verbose "$apk"
+          "$BUILD_TOOLS/zipalign" -c -P 16 -v 4 "$apk"
+
+          manifest="$("$BUILD_TOOLS/aapt2" dump xmltree --file AndroidManifest.xml "$apk")"
+          grep -q 'com.fox.liststudio' <<<"$manifest"
+          grep -q 'android:exported.*=true' <<<"$manifest"
+          grep -q 'android:screenOrientation.*landscape' <<<"$manifest"
+
+          listing="$(unzip -Z1 "$apk")"
+          grep -Eq '^lib/arm64-v8a/[^/]+\.so$' <<<"$listing"
+          grep -Eq '^lib/x86_64/[^/]+\.so$' <<<"$listing"
+
+          readelf="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for abi in arm64-v8a x86_64; do
+            so_entry="$(grep -E "^lib/$abi/[^/]+\.so$" <<<"$listing" | head -n 1)"
+            so_file="$RUNNER_TEMP/$abi.so"
+            unzip -p "$apk" "$so_entry" > "$so_file"
+            alignments="$("$readelf" -lW "$so_file" | awk '$1 == "LOAD" { print $NF }')"
+            test -n "$alignments"
+            if grep -qv '^0x4000$' <<<"$alignments"; then
+              echo "::error::A native LOAD segment for $abi is not 16 KiB aligned"
+              echo "$alignments"
+              exit 1
+            fi
+          done
+
+      - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
           name: ListStudio-Android-APK
-          path: target/android-artifacts/debug/apk/*.apk
+          path: target/android-artifacts/**/apk/*.apk
           if-no-files-found: error
           retention-days: 14
+
+  emulator:
+    name: Install and launch on Android 15 emulator
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Android SDK emulator
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            emulator
+            system-images;android-35;google_apis;x86_64
+
+      - name: Download verified APK
+        uses: actions/download-artifact@v4
+        with:
+          name: ListStudio-Android-APK
+          path: artifacts
+
+      - name: Boot Android 15 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo no | avdmanager create avd --force --name liststudio_api35 --package "system-images;android-35;google_apis;x86_64" --device pixel_8
+          if [ -e /dev/kvm ]; then sudo chmod 666 /dev/kvm; fi
+          nohup emulator -avd liststudio_api35 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -wipe-data > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          deadline=$((SECONDS + 300))
+          until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; do
+            if (( SECONDS >= deadline )); then
+              cat "$RUNNER_TEMP/emulator.log"
+              echo "::error::Android emulator boot timed out"
+              exit 1
+            fi
+            sleep 2
+          done
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = "35"
+          adb shell wm size 2340x1080
+          adb shell wm density 420
+
+      - name: Install, launch, rotate and check for crashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="$(find artifacts -name '*.apk' ! -name '*_unaligned.apk' -print -quit)"
+          test -n "$apk"
+          adb install -r "$apk"
+          adb logcat -c
+          adb shell monkey -p com.fox.liststudio 1
+          deadline=$((SECONDS + 45))
+          until [ -n "$(adb shell pidof com.fox.liststudio | tr -d '\r')" ]; do
+            if (( SECONDS >= deadline )); then
+              adb logcat -d
+              echo "::error::ListStudio process did not start"
+              exit 1
+            fi
+            sleep 1
+          done
+          pid="$(adb shell pidof com.fox.liststudio | tr -d '\r')"
+          adb shell input tap 1170 540
+          sleep 3
+          test "$(adb shell pidof com.fox.liststudio | tr -d '\r')" = "$pid"
+          adb exec-out screencap -p > "$RUNNER_TEMP/liststudio.png"
+          adb shell input keyevent KEYCODE_HOME
+          adb shell monkey -p com.fox.liststudio 1
+          sleep 3
+          test -n "$(adb shell pidof com.fox.liststudio | tr -d '\r')"
+          adb logcat -d -v threadtime > "$RUNNER_TEMP/liststudio-logcat.txt"
+          if grep -E 'FATAL EXCEPTION|Fatal signal|SIGSEGV|UnsatisfiedLinkError|dlopen failed|No implementation found' "$RUNNER_TEMP/liststudio-logcat.txt"; then
+            echo "::error::ListStudio crashed on the Android emulator"
+            exit 1
+          fi
+
+      - name: Upload emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ListStudio-Android-Emulator-Diagnostics
+          path: |
+            ${{ runner.temp }}/emulator.log
+            ${{ runner.temp }}/liststudio.png
+            ${{ runner.temp }}/liststudio-logcat.txt
+          if-no-files-found: warn
