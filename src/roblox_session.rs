@@ -5,7 +5,7 @@
 //! except directly to official Roblox API hosts.
 
 use reqwest::{
-    header::{HeaderMap, HeaderValue, COOKIE, X_CSRF_TOKEN},
+    header::{HeaderValue, COOKIE},
     Client, Method, StatusCode,
 };
 use serde::Deserialize;
@@ -114,7 +114,7 @@ impl RobloxSession {
             return parse_response(first).await;
         }
 
-        let csrf = first.headers().get(X_CSRF_TOKEN)
+        let csrf = first.headers().get("x-csrf-token")
             .and_then(|v| v.to_str().ok())
             .ok_or(RobloxAuthError::CsrfTokenMissing)?
             .to_owned();
@@ -133,7 +133,7 @@ impl RobloxSession {
             .header(COOKIE, self.cookie_header.clone())
             .json(body);
         if let Some(token) = csrf {
-            request = request.header(X_CSRF_TOKEN, token);
+            request = request.header("x-csrf-token", token);
         }
         Ok(request.send().await?)
     }
