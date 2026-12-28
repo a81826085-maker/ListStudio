@@ -2,7 +2,7 @@ use macroquad::prelude::*;
 
 const BG: Color = Color::new(0.075, 0.085, 0.105, 1.0);
 const PANEL: Color = Color::new(0.115, 0.13, 0.16, 1.0);
-const PANEL2: Color = Color = Color::new(0.15, 0.17, 0.21, 1.0);
+const PANEL2: Color = Color::new(0.15, 0.17, 0.21, 1.0);
 const ACCENT: Color = Color::new(0.20, 0.55, 0.95, 1.0);
 
 #[macroquad::main("ListStudio")]
