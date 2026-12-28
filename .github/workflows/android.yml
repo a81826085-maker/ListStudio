@@ -5,6 +5,10 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+concurrency:
+  group: liststudio-android-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   CARGO_TERM_COLOR: always
   NDK_VERSION: "28.2.13676358"
@@ -46,7 +50,7 @@ jobs:
         run: cargo +1.95.0 install --git https://github.com/hoklims/cargo-quad-apk --locked
 
       - name: Run Rust tests
-        run: cargo +1.95.0 test
+        run: cargo +1.95.0 test --features roblox-session
 
       - name: Build ARM64 and x86_64 APK
         run: cargo +1.95.0 quad-apk build
