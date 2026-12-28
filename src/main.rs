@@ -1,6 +1,6 @@
 use macroquad::prelude::*;
 
-mod roblox_oauth;
+# [cfg(feature = "roblox-session")]
 mod roblox_session;
 
 const BG: Color = Color::new(0.075, 0.085, 0.105, 1.0);
