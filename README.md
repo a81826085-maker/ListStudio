@@ -1,28 +1,19 @@
-# ListStudio
+# STRIKE FORCE MOBILE
 
-An independent Android editor prototype with a Roblox-Studio-inspired workspace layout.
+Android-first Rust FPS prototype. The APK is the game core; content is fetched from the GitHub-hosted manifest and written into the app's temporary cache.
 
-## Current prototype
+## Build
+GitHub Actions builds an ARM64 Android APK on pushes to the `strike-force-mobile` branch or via manual workflow dispatch.
 
-- Landscape Android app shell.
-- Explorer panel with selectable scene entries.
-- Scene preview with a grid and baseplate.
-- Properties panel.
-- Select, Move, Rotate, Scale, Terrain and Add Part tool buttons.
-- ARM64 and x86_64 Android build targets.
-- CI checks APK signature, Android manifest, native library ABIs and 16 KiB alignment.
-- CI installs and launches the APK on an Android 15 emulator and checks for startup crashes.
+## Controls
+- Left side: virtual movement stick
+- Drag the right side: look around
+- FIRE: shoot
+- R: reload (keyboard in this prototype)
+- Pause button: pause/resume
 
-## Build and verification
+## Content delivery
+The core reads `game-assets/manifest.json`, then downloads each listed file. Add maps, configuration, textures, sounds and model files to the manifest in later updates. Content is kept separate from the APK so it can be updated independently.
 
-Every push to `main` starts the Android workflow. A successful run produces the `ListStudio-Android-APK` artifact only after the APK passes static validation. A second job installs and launches it in an Android emulator.
-
-## Important limitations
-
-This is an early interface prototype, not a full Roblox Studio replacement. The viewport is currently a visual scene preview, not a complete interactive 3D editor. Move, Rotate, Scale and Terrain are interface controls only; full object transforms, mesh/model import, Luau execution, project save/open, Play simulation and Roblox publishing are not implemented yet.
-
-## Roblox account integration
-
-The project contains an optional native Roblox session networking module in `src/roblox_session.rs`. It is not connected to an Android login screen. Android Keystore storage and account UI are not implemented. Do not put a `.ROBLOSECURITY` cookie in source code, GitHub, issue reports or chat. The module is excluded from the default APK build and can be compiled explicitly with the `roblox-session` Cargo feature.
-
-ListStudio does not use OAuth in this project.
+## Current milestone
+The first Android core contains a main menu, a simple 3D Industrial Zone, five moving target bots, touch movement/look/fire, health and ammo HUD. It is an early prototype; models, sound, pathfinding, real weapon animation, and multiplayer are not finished.
