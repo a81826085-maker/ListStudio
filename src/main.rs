@@ -49,14 +49,14 @@ impl Game {
     }
     fn bots() -> Vec<Bot> {
         [vec3(-12.,1.,-12.),vec3(12.,1.,-15.),vec3(-5.,1.,-22.),vec3(19.,1.,5.),vec3(-20.,1.,7.)]
-            .iter().enumerate().map(|(i,p)|Bot{pos:*p,hp:100.,alive:true,cooldown:1.5+i as f32*.35,phase:i as f32}).collect()
+            .iter().enumerate().map(|(i,p)|Bot{pos:*p,hp:100.,alive:true,cooldown:1.5+i as f32*0.35,phase:i as f32}).collect()
     }
     fn start(&mut self) {
         self.menu=false; self.paused=false; self.hp=100.; self.ammo=30; self.reserve=90; self.kills=0;
         self.player=vec3(0.,1.7,17.); self.yaw=0.; self.pitch=0.; self.bots=Self::bots();
     }
     fn update_download(&mut self) {
-        if let DownloadState::Running = self.download {
+        if matches!(&self.download, DownloadState::Running) {
             if let Ok(result)=self.download_rx.try_recv() {
                 self.download=match result {Ok(s)=>DownloadState::Done(s),Err(e)=>DownloadState::Failed(e)};
             }
@@ -76,7 +76,7 @@ impl Game {
             let delta=self.player-b.pos; let dist=delta.length();
             if dist>4.0 {
                 let dir=vec3(delta.x,0.,delta.z).normalize_or_zero();
-                let strafe=vec3(dir.z,0.,-dir.x)*(b.phase+self.kills as f32).sin()*.25;
+                let strafe=vec3(dir.z,0.,-dir.x)*(b.phase+self.kills as f32).sin()*0.25;
                 b.pos+=(dir*1.6+strafe)*dt;
             }
             b.cooldown-=dt;
@@ -85,82 +85,82 @@ impl Game {
     }
     fn shoot(&mut self) {
         if self.fire_cd>0. || self.reload>0. || self.ammo<=0 {return;}
-        self.fire_cd=.16; self.ammo-=1;
+        self.fire_cd=0.16; self.ammo-=1;
         let dir=vec3(self.yaw.sin()*self.pitch.cos(),self.pitch.sin(),-self.yaw.cos()*self.pitch.cos());
         let mut hit=None; let mut nearest=999.;
         for (i,b) in self.bots.iter().enumerate() {
             if !b.alive {continue;}
-            let target=b.pos+vec3(0.,.9,0.); let d=target-self.player; let along=d.dot(dir);
+            let target=b.pos+vec3(0.,0.9,0.); let d=target-self.player; let along=d.dot(dir);
             if along>0. && along<45. && (target-(self.player+dir*along)).length()<1.25 && along<nearest {nearest=along;hit=Some(i);}
         }
         if let Some(i)=hit {self.bots[i].hp-=35.;if self.bots[i].hp<=0. {self.bots[i].alive=false;self.kills+=1;}}
     }
     fn world(&self) {
-        clear_background(Color::new(.18,.22,.25,1.));
+        clear_background(Color::new(0.18,0.22,0.25,1.));
         let f=vec3(self.yaw.sin()*self.pitch.cos(),self.pitch.sin(),-self.yaw.cos()*self.pitch.cos());
         set_camera(&Camera3D{position:self.player,target:self.player+f,up:vec3(0.,1.,0.),fovy:76.,..Default::default()});
-        draw_plane(Vec3::ZERO,vec2(58.,58.),None,Color::new(.25,.29,.28,1.));
-        draw_grid(58,1.,Color::new(.45,.48,.44,.28),Color::new(.13,.16,.17,1.));
-        let concrete=Color::new(.32,.36,.38,1.); let rust=Color::new(.45,.19,.14,1.); let blue=Color::new(.12,.25,.32,1.);
+        draw_plane(Vec3::ZERO,vec2(58.,58.),None,Color::new(0.25,0.29,0.28,1.));
+        draw_grid(58,1.,Color::new(0.45,0.48,0.44,0.28),Color::new(0.13,0.16,0.17,1.));
+        let concrete=Color::new(0.32,0.36,0.38,1.); let rust=Color::new(0.45,0.19,0.14,1.); let blue=Color::new(0.12,0.25,0.32,1.);
         for (p,s,c) in [
             (vec3(-19.,2.,-17.),vec3(12.,4.,10.),concrete),(vec3(18.,2.,-19.),vec3(13.,4.,12.),concrete),
-            (vec3(-19.,2.,15.),vec3(11.,4.,9.),Color::new(.34,.30,.24,1.)),
+            (vec3(-19.,2.,15.),vec3(11.,4.,9.),Color::new(0.34,0.30,0.24,1.)),
             (vec3(-5.,1.3,-8.),vec3(9.,2.6,2.8),rust),(vec3(7.,1.3,-14.),vec3(8.,2.6,2.8),blue),
             (vec3(13.,1.3,5.),vec3(8.,2.6,2.8),rust),(vec3(-8.,1.3,9.),vec3(7.,2.6,2.8),blue),
             (vec3(0.,2.,-29.),vec3(58.,4.,1.),concrete),(vec3(0.,2.,29.),vec3(58.,4.,1.),concrete),
             (vec3(-29.,2.,0.),vec3(1.,4.,58.),concrete),(vec3(29.,2.,0.),vec3(1.,4.,58.),concrete)
         ] {draw_cube(p,s,None,c);}
-        for b in &self.bots {if b.alive {draw_cube(b.pos+vec3(0.,.85,0.),vec3(.7,1.7,.55),None,ORANGE);draw_cube(b.pos+vec3(0.,1.8,0.),vec3(.5,.4,.5),None,Color::new(.64,.52,.42,1.));}}
+        for b in &self.bots {if b.alive {draw_cube(b.pos+vec3(0.,0.85,0.),vec3(0.7,1.7,0.55),None,ORANGE);draw_cube(b.pos+vec3(0.,1.8,0.),vec3(0.5,0.4,0.5),None,Color::new(0.64,0.52,0.42,1.));}}
         set_default_camera();
         self.hud();
     }
     fn hud(&self) {
         let w=screen_width();let h=screen_height();
-        draw_rectangle(0.,0.,w,38.,Color::new(.02,.03,.04,.82));
+        draw_rectangle(0.,0.,w,38.,Color::new(0.02,0.03,0.04,0.82));
         draw_text("STRIKE FORCE",16.,26.,18.,WHITE);
         draw_text(&format!("HOSTILES  {}",self.bots.iter().filter(|b|b.alive).count()),w-145.,26.,16.,ORANGE);
-        draw_circle(w*.5,h*.5,2.,WHITE);draw_line(w*.5-10.,h*.5,w*.5-4.,h*.5,2.,WHITE);draw_line(w*.5+4.,h*.5,w*.5+10.,h*.5,2.,WHITE);
+        draw_circle(w*0.5,h*0.5,2.,WHITE);draw_line(w*0.5-10.,h*0.5,w*0.5-4.,h*0.5,2.,WHITE);draw_line(w*0.5+4.,h*0.5,w*0.5+10.,h*0.5,2.,WHITE);
         draw_rectangle(14.,h-62.,150.,46.,PANEL);draw_text(&format!("HP  {:03.0}",self.hp),26.,h-31.,21.,if self.hp>30.{GREEN}else{RED});
         draw_rectangle(w-164.,h-62.,150.,46.,PANEL);draw_text(&format!("{:02} / {:03}",self.ammo,self.reserve),w-148.,h-31.,22.,WHITE);
-        draw_text(&format!("ELIMINATIONS  {}",self.kills),w*.5-70.,h-22.,16.,WHITE);
+        draw_text(&format!("ELIMINATIONS  {}",self.kills),w*0.5-70.,h-22.,16.,WHITE);
         // Touch controls
-        draw_circle(78.,h-145.,47.,Color::new(.05,.07,.08,.42));draw_circle(78.+self.move_vec.x*25.,h-145.-self.move_vec.y*25.,19.,Color::new(.75,.78,.8,.55));
-        draw_circle(w-75.,h-115.,39.,Color::new(.9,.31,.15,.45));draw_text("FIRE",w-94.,h-109.,16.,WHITE);
-        draw_circle(w-165.,h-76.,27.,Color::new(.2,.35,.45,.6));draw_text("R",w-171.,h-69.,19.,WHITE);
-        draw_text("DRAG RIGHT SIDE TO AIM",w*.5-92.,h-16.,12.,Color::new(.8,.83,.86,.75));
+        draw_circle(78.,h-145.,47.,Color::new(0.05,0.07,0.08,0.42));draw_circle(78.+self.move_vec.x*25.,h-145.-self.move_vec.y*25.,19.,Color::new(0.75,0.78,0.8,0.55));
+        draw_circle(w-75.,h-115.,39.,Color::new(0.9,0.31,0.15,0.45));draw_text("FIRE",w-94.,h-109.,16.,WHITE);
+        draw_circle(w-165.,h-76.,27.,Color::new(0.2,0.35,0.45,0.6));draw_text("R",w-171.,h-69.,19.,WHITE);
+        draw_text("DRAG RIGHT SIDE TO AIM",w*0.5-92.,h-16.,12.,Color::new(0.8,0.83,0.86,0.75));
     }
 }
 
 fn panel_button(label:&str,x:f32,y:f32,w:f32,h:f32,primary:bool)->bool {
     let r=Rect::new(x,y,w,h);let hover=r.contains(mouse_position().into());
-    draw_rectangle(x,y,w,h,if primary {if hover {Color::new(1.,.4,.2,1.)}else{ORANGE}} else {Color::new(.1,.14,.17,1.)});
-    draw_rectangle_lines(x,y,w,h,1.,Color::new(.38,.43,.46,1.));
-    draw_text(label,x+20.,y+h*.66,18.,WHITE);
+    draw_rectangle(x,y,w,h,if primary {if hover {Color::new(1.,0.4,0.2,1.)}else{ORANGE}} else {Color::new(0.1,0.14,0.17,1.)});
+    draw_rectangle_lines(x,y,w,h,1.,Color::new(0.38,0.43,0.46,1.));
+    draw_text(label,x+20.,y+h*0.66,18.,WHITE);
     is_mouse_button_pressed(MouseButton::Left)&&hover
 }
 fn menu(g:&Game) -> bool {
     let w=screen_width();let h=screen_height();clear_background(BG);
     // graphic industrial silhouette
-    draw_rectangle(0.,h*.52,w,h*.48,Color::new(.07,.10,.12,1.));
-    for i in 0..10 {let x=i as f32*w/9.;draw_rectangle(x,h*.48+(i%3) as f32*12.,w*.055,h*.52,Color::new(.11,.15,.17,1.));draw_rectangle(x+8.,h*.55,4.,h*.15,Color::new(.75,.25,.13,.8));}
-    draw_rectangle(0.,0.,w,h,Color::new(.015,.025,.035,.28));
-    draw_text("FOX TACTICAL DIVISION  /  ONLINE CONTENT",34.,42.,14.,Color::new(.78,.39,.24,1.));
-    draw_text("STRIKE",34.,h*.29,64.,WHITE);draw_text("FORCE",34.,h*.29+61.,64.,ORANGE);
-    draw_text("MOBILE TACTICAL FPS",39.,h*.29+93.,17.,Color::new(.69,.75,.78,1.));
-    let bx=38.;let by=h*.52;
+    draw_rectangle(0.,h*0.52,w,h*0.48,Color::new(0.07,0.10,0.12,1.));
+    for i in 0.0.10 {let x=i as f32*w/9.;draw_rectangle(x,h*0.48+(i%3) as f32*12.,w*0.055,h*0.52,Color::new(0.11,0.15,0.17,1.));draw_rectangle(x+8.,h*0.55,4.,h*0.15,Color::new(0.75,0.25,0.13,0.8));}
+    draw_rectangle(0.,0.,w,h,Color::new(0.015,0.025,0.035,0.28));
+    draw_text("FOX TACTICAL DIVISION  /  ONLINE CONTENT",34.,42.,14.,Color::new(0.78,0.39,0.24,1.));
+    draw_text("STRIKE",34.,h*0.29,64.,WHITE);draw_text("FORCE",34.,h*0.29+61.,64.,ORANGE);
+    draw_text("MOBILE TACTICAL FPS",39.,h*0.29+93.,17.,Color::new(0.69,0.75,0.78,1.));
+    let bx=38.;let by=h*0.52;
     let play=panel_button("DEPLOY  /  START MATCH",bx,by,300.,52.,true);
     panel_button("OPERATORS  /  COMING SOON",bx,by+65.,300.,46.,false);
     panel_button("SETTINGS  /  DEFAULT",bx,by+122.,300.,46.,false);
     let status=match &g.download {DownloadState::Idle=>"CONTENT: NOT STARTED".to_string(),DownloadState::Running=>"DOWNLOADING GAME CONTENT FROM GITHUB...".to_string(),DownloadState::Done(s)=>s.clone(),DownloadState::Failed(e)=>format!("CONTENT SERVER UNAVAILABLE: {}",e.chars().take(55).collect::<String>())};
-    draw_text(&status,38.,h-28.,13.,Color::new(.65,.72,.75,1.));
-    draw_text("BUILD 0.1.0  ·  ANDROID",w-205.,h-28.,13.,Color::new(.48,.55,.59,1.));
+    draw_text(&status,38.,h-28.,13.,Color::new(0.65,0.72,0.75,1.));
+    draw_text("BUILD 0.1.0  ·  ANDROID",w-205.,h-28.,13.,Color::new(0.48,0.55,0.59,1.));
     play
 }
 #[macroquad::main("STRIKE FORCE")]
 async fn main() {
     let mut g=Game::new();
     loop {
-        let dt=get_frame_time().min(.05);
+        let dt=get_frame_time().min(0.05);
         if g.menu {
             if menu(&g) {g.start();}
         } else if g.paused {
@@ -172,15 +172,15 @@ async fn main() {
             g.move_vec=Vec2::ZERO;
             for t in touches() {
                 let p=t.position;
-                if p.x<screen_width()*.42 {
+                if p.x<screen_width()*0.42 {
                     let v=(p-vec2(78.,screen_height()-145.))/48.;
                     g.move_vec=vec2(v.x.clamp(-1.,1.),-v.y.clamp(-1.,1.));
                 } else if p.x>screen_width()-125. && p.y>screen_height()-175. {
                     if t.phase==TouchPhase::Started {g.shoot();}
-                } else if p.x>screen_width()*.42 {
+                } else if p.x>screen_width()*0.42 {
                     if t.phase==TouchPhase::Started {g.look_finger=Some(t.id);g.last_touch=p;}
                     if g.look_finger==Some(t.id) && t.phase==TouchPhase::Moved {
-                        let d=p-g.last_touch;g.yaw+=d.x*.006;g.pitch=(g.pitch-d.y*.005).clamp(-1.1,1.1);g.last_touch=p;
+                        let d=p-g.last_touch;g.yaw+=d.x*0.006;g.pitch=(g.pitch-d.y*0.005).clamp(-1.1,1.1);g.last_touch=p;
                     }
                     if t.phase==TouchPhase::Ended {g.look_finger=None;}
                 }
