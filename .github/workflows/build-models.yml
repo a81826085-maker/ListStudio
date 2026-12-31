@@ -15,12 +15,15 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: strike-force-mobile
-      - name: Install Blender
+      - name: Install Blender and exporter dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
       - name: Generate professional hard-surface GLB models
-        run: blender --background --python tools/build_models.py
+        run: |
+          mkdir -p game-assets/models
+          blender --background --python tools/build_models.py
+          test -n "$(find game-assets/models -maxdepth 1 -name '*.glb' -print -quit)"
       - name: Commit generated models to GitHub
         run: |
           git config user.name "github-actions[bot]"
