@@ -1,304 +1,201 @@
 use macroquad::prelude::*;
+use serde::Deserialize;
+use std::{path::PathBuf, sync::mpsc::{self, Receiver}, thread};
 
-#[cfg(feature = "roblox-session")]
-mod roblox_session;
+const ASSET_MANIFEST: &str = "https://raw.githubusercontent.com/a81826085-maker/ListStudio/strike-force-mobile/game-assets/manifest.json";
+const BG: Color = Color::new(0.035, 0.050, 0.065, 1.0);
+const ORANGE: Color = Color::new(0.90, 0.31, 0.15, 1.0);
+const PANEL: Color = Color::new(0.075, 0.095, 0.115, 0.96);
 
-const BG: Color = Color::new(0.075, 0.083, 0.102, 1.0);
-const BAR: Color = Color::new(0.105, 0.117, 0.141, 1.0);
-const PANEL: Color = Color::new(0.125, 0.139, 0.165, 1.0);
-const PANEL_DARK: Color = Color::new(0.090, 0.101, 0.122, 1.0);
-const PANEL_HI: Color = Color::new(0.17, 0.19, 0.225, 1.0);
-const LINE: Color = Color::new(0.23, 0.25, 0.29, 1.0);
-const TEXT: Color = Color::new(0.88, 0.90, 0.94, 1.0);
-const MUTED: Color = Color::new(0.59, 0.63, 0.69, 1.0);
-const BLUE: Color = Color::new(0.20, 0.48, 0.83, 1.0);
-const GREEN: Color = Color::new(0.22, 0.62, 0.42, 1.0);
-const VIEW: Color = Color::new(0.16, 0.20, 0.25, 1.0);
+#[derive(Deserialize)]
+struct AssetManifest { version: String, files: Vec<AssetFile> }
+#[derive(Deserialize)]
+struct AssetFile { path: String, url: String }
 
-#[derive(Clone)]
-struct Part {
-    name: String,
-    kind: usize,
-    color: Color,
+enum DownloadState { Idle, Running, Done(String), Failed(String) }
+
+struct Bot { pos: Vec3, hp: f32, alive: bool, cooldown: f32, phase: f32 }
+struct Game {
+    menu: bool, paused: bool, hp: f32, ammo: i32, reserve: i32, kills: i32,
+    yaw: f32, pitch: f32, player: Vec3, bots: Vec<Bot>, fire_cd: f32, reload: f32,
+    look_finger: Option<u64>, move_vec: Vec2, last_touch: Vec2,
+    download_rx: Receiver<Result<String,String>>, download: DownloadState,
 }
-
-fn inside(x: f32, y: f32, w: f32, h: f32, p: Vec2) -> bool {
-    p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h
-}
-
-fn button(label: &str, x: f32, y: f32, w: f32, h: f32, active: bool, accent: bool) -> bool {
-    let color = if accent { BLUE } else if active { PANEL_HI } else { PANEL_DARK };
-    draw_rectangle(x, y, w, h, color);
-    draw_rectangle_lines(x, y, w, h, 1.0, if active || accent { BLUE } else { LINE });
-    let fs = if h < 29.0 { 12.0 } else { 14.0 };
-    let tw = measure_text(label, None, fs as u16, 1.0).width;
-    draw_text(label, x + (w - tw) * 0.5, y + h * 0.66, fs, TEXT);
-    is_mouse_button_pressed(MouseButton::Left) && inside(x, y, w, h, mouse_position().into())
-}
-
-fn section_title(label: &str, x: f32, y: f32, w: f32) {
-    draw_rectangle(x, y, w, 27.0, BAR);
-    draw_text(label, x + 10.0, y + 18.0, 13.0, TEXT);
-    draw_line(x, y + 27.0, x + w, y + 27.0, 1.0, LINE);
-}
-
-fn main_scene(parts: &[Part], selected: usize, vx: f32, vy: f32, vw: f32, vh: f32, camera_angle: f32) {
-    draw_rectangle(vx, vy, vw, vh, VIEW);
-    // Soft sky gradient and horizon.
-    draw_rectangle(vx, vy, vw, vh * 0.52, Color::new(0.19, 0.25, 0.32, 1.0));
-    draw_rectangle(vx, vy + vh * 0.52, vw, vh * 0.48, Color::new(0.13, 0.17, 0.20, 1.0));
-    let horizon = vy + vh * 0.54;
-    draw_line(vx, horizon, vx + vw, horizon, 1.0, Color::new(0.36, 0.41, 0.46, 1.0));
-
-    let center = vx + vw * 0.52 + camera_angle.sin() * 22.0;
-    let base_y = vy + vh * 0.78;
-    // Perspective grid.
-    for i in -16..=16 {
-        let t = i as f32;
-        let x = center + t * (13.0 + (t.abs() * 0.55));
-        draw_line(center, horizon, x, vy + vh, 1.0, Color::new(0.34, 0.40, 0.45, 0.45));
+impl Game {
+    fn new() -> Self {
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            let result = (|| -> Result<String,String> {
+                let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build().map_err(|e|e.to_string())?;
+                rt.block_on(async {
+                    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(25)).build().map_err(|e|e.to_string())?;
+                    let manifest: AssetManifest = client.get(ASSET_MANIFEST).send().await.map_err(|e|e.to_string())?.error_for_status().map_err(|e|e.to_string())?.json().await.map_err(|e|e.to_string())?;
+                    let base = std::env::temp_dir().join("strike_force_assets");
+                    std::fs::create_dir_all(&base).map_err(|e|e.to_string())?;
+                    for item in &manifest.files {
+                        let bytes = client.get(&item.url).send().await.map_err(|e|e.to_string())?.error_for_status().map_err(|e|e.to_string())?.bytes().await.map_err(|e|e.to_string())?;
+                        let path = base.join(&item.path);
+                        if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|e|e.to_string())?; }
+                        std::fs::write(path, &bytes).map_err(|e|e.to_string())?;
+                    }
+                    Ok(format!("CONTENT PACK {} READY · {} FILES", manifest.version, manifest.files.len()))
+                })
+            })();
+            let _ = tx.send(result);
+        });
+        Self { menu:true, paused:false, hp:100.0, ammo:30, reserve:90, kills:0, yaw:0.0, pitch:0.0,
+            player:vec3(0.0,1.7,17.0), bots:Self::bots(), fire_cd:0.0, reload:0.0,
+            look_finger:None, move_vec:Vec2::ZERO, last_touch:Vec2::ZERO, download_rx:rx, download:DownloadState::Running }
     }
-    for i in 0..13 {
-        let t = i as f32 / 12.0;
-        let y = horizon + t * t * vh * 0.50;
-        draw_line(vx, y, vx + vw, y, 1.0, Color::new(0.34, 0.40, 0.45, 0.38));
+    fn bots() -> Vec<Bot> {
+        [vec3(-12.,1.,-12.),vec3(12.,1.,-15.),vec3(-5.,1.,-22.),vec3(19.,1.,5.),vec3(-20.,1.,7.)]
+            .iter().enumerate().map(|(i,p)|Bot{pos:*p,hp:100.,alive:true,cooldown:1.5+i as f32*.35,phase:i as f32}).collect()
     }
-
-    // Baseplate with a simple isometric edge.
-    let bw = (vw * 0.50).clamp(220.0, 480.0);
-    let bh = (vh * 0.12).clamp(34.0, 74.0);
-    let bx = center - bw * 0.5;
-    let by = base_y - bh;
-    draw_rectangle(bx, by, bw, bh, Color::new(0.27, 0.39, 0.34, 1.0));
-    draw_line(bx, by, bx + bw, by, 2.0, Color::new(0.47, 0.58, 0.51, 1.0));
-    draw_line(bx, by + bh, bx + bw, by + bh, 2.0, Color::new(0.12, 0.21, 0.18, 1.0));
-
-    // Parts are arranged across the baseplate; this is a lightweight preview.
-    for (i, part) in parts.iter().enumerate() {
-        let px = center - 60.0 + (i as f32 % 4.0) * 40.0 - (i as f32 / 4.0).floor() * 20.0;
-        let py = by - 46.0 - (i as f32 / 4.0).floor() * 26.0;
-        let width = if part.kind == 1 { 56.0 } else { 38.0 };
-        let height = if part.kind == 2 { 30.0 } else { 42.0 };
-        draw_rectangle(px, py, width, height, part.color);
-        draw_rectangle(px, py, width, 5.0, Color::new(1.0, 1.0, 1.0, 0.16));
-        draw_line(px, py + height, px + width, py + height, 2.0, Color::new(0.05, 0.07, 0.09, 0.8));
-        if selected == i + 3 {
-            draw_rectangle_lines(px - 4.0, py - 4.0, width + 8.0, height + 8.0, 2.0, Color::new(0.25, 0.72, 1.0, 1.0));
-            draw_circle(px + width * 0.5, py - 11.0, 4.0, Color::new(0.25, 0.72, 1.0, 1.0));
-            draw_line(px + width * 0.5, py - 7.0, px + width * 0.5, py + 1.0, 2.0, BLUE);
+    fn start(&mut self) {
+        self.menu=false; self.paused=false; self.hp=100.; self.ammo=30; self.reserve=90; self.kills=0;
+        self.player=vec3(0.,1.7,17.); self.yaw=0.; self.pitch=0.; self.bots=Self::bots();
+    }
+    fn update_download(&mut self) {
+        if let DownloadState::Running = self.download {
+            if let Ok(result)=self.download_rx.try_recv() {
+                self.download=match result {Ok(s)=>DownloadState::Done(s),Err(e)=>DownloadState::Failed(e)};
+            }
         }
     }
-
-    // Axis gizmo in lower-left corner.
-    let gx = vx + 42.0;
-    let gy = vy + vh - 52.0;
-    draw_line(gx, gy, gx + 29.0, gy, 3.0, Color::new(0.92, 0.31, 0.29, 1.0));
-    draw_line(gx, gy, gx, gy - 29.0, 3.0, Color::new(0.34, 0.78, 0.44, 1.0));
-    draw_line(gx, gy, gx - 18.0, gy + 14.0, 3.0, Color::new(0.31, 0.55, 0.95, 1.0));
-    draw_text("X", gx + 32.0, gy + 4.0, 11.0, TEXT);
-    draw_text("Y", gx - 4.0, gy - 34.0, 11.0, TEXT);
-    draw_text("Z", gx - 28.0, gy + 25.0, 11.0, TEXT);
+    fn update(&mut self, dt:f32) {
+        self.update_download();
+        if self.menu || self.paused { return; }
+        self.fire_cd=(self.fire_cd-dt).max(0.); self.reload=(self.reload-dt).max(0.);
+        if self.reload==0. && self.ammo==0 { self.ammo=30.min(self.reserve); self.reserve-=self.ammo; }
+        let forward=vec3(self.yaw.sin(),0.,-self.yaw.cos());
+        let right=vec3(self.yaw.cos(),0.,self.yaw.sin());
+        self.player+=(forward*self.move_vec.y+right*self.move_vec.x)*7.0*dt;
+        self.player.x=self.player.x.clamp(-26.,26.); self.player.z=self.player.z.clamp(-26.,26.);
+        for b in &mut self.bots {
+            if !b.alive {continue;}
+            let delta=self.player-b.pos; let dist=delta.length();
+            if dist>4.0 {
+                let dir=vec3(delta.x,0.,delta.z).normalize_or_zero();
+                let strafe=vec3(dir.z,0.,-dir.x)*(b.phase+self.kills as f32).sin()*.25;
+                b.pos+=(dir*1.6+strafe)*dt;
+            }
+            b.cooldown-=dt;
+            if dist<21. && b.cooldown<=0. {b.cooldown=2.1;if rand::gen_range(0,100)<24 {self.hp-=rand::gen_range(4.,9.);}}
+        }
+    }
+    fn shoot(&mut self) {
+        if self.fire_cd>0. || self.reload>0. || self.ammo<=0 {return;}
+        self.fire_cd=.16; self.ammo-=1;
+        let dir=vec3(self.yaw.sin()*self.pitch.cos(),self.pitch.sin(),-self.yaw.cos()*self.pitch.cos());
+        let mut hit=None; let mut nearest=999.;
+        for (i,b) in self.bots.iter().enumerate() {
+            if !b.alive {continue;}
+            let target=b.pos+vec3(0.,.9,0.); let d=target-self.player; let along=d.dot(dir);
+            if along>0. && along<45. && (target-(self.player+dir*along)).length()<1.25 && along<nearest {nearest=along;hit=Some(i);}
+        }
+        if let Some(i)=hit {self.bots[i].hp-=35.;if self.bots[i].hp<=0. {self.bots[i].alive=false;self.kills+=1;}}
+    }
+    fn world(&self) {
+        clear_background(Color::new(.18,.22,.25,1.));
+        let f=vec3(self.yaw.sin()*self.pitch.cos(),self.pitch.sin(),-self.yaw.cos()*self.pitch.cos());
+        set_camera(&Camera3D{position:self.player,target:self.player+f,up:vec3(0.,1.,0.),fovy:76.,..Default::default()});
+        draw_plane(Vec3::ZERO,vec2(58.,58.),None,Color::new(.25,.29,.28,1.));
+        draw_grid(58,1.,Color::new(.45,.48,.44,.28),Color::new(.13,.16,.17,1.));
+        let concrete=Color::new(.32,.36,.38,1.); let rust=Color::new(.45,.19,.14,1.); let blue=Color::new(.12,.25,.32,1.);
+        for (p,s,c) in [
+            (vec3(-19.,2.,-17.),vec3(12.,4.,10.),concrete),(vec3(18.,2.,-19.),vec3(13.,4.,12.),concrete),
+            (vec3(-19.,2.,15.),vec3(11.,4.,9.),Color::new(.34,.30,.24,1.)),
+            (vec3(-5.,1.3,-8.),vec3(9.,2.6,2.8),rust),(vec3(7.,1.3,-14.),vec3(8.,2.6,2.8),blue),
+            (vec3(13.,1.3,5.),vec3(8.,2.6,2.8),rust),(vec3(-8.,1.3,9.),vec3(7.,2.6,2.8),blue),
+            (vec3(0.,2.,-29.),vec3(58.,4.,1.),concrete),(vec3(0.,2.,29.),vec3(58.,4.,1.),concrete),
+            (vec3(-29.,2.,0.),vec3(1.,4.,58.),concrete),(vec3(29.,2.,0.),vec3(1.,4.,58.),concrete)
+        ] {draw_cube(p,s,None,c);}
+        for b in &self.bots {if b.alive {draw_cube(b.pos+vec3(0.,.85,0.),vec3(.7,1.7,.55),None,ORANGE);draw_cube(b.pos+vec3(0.,1.8,0.),vec3(.5,.4,.5),None,Color::new(.64,.52,.42,1.));}}
+        set_default_camera();
+        self.hud();
+    }
+    fn hud(&self) {
+        let w=screen_width();let h=screen_height();
+        draw_rectangle(0.,0.,w,38.,Color::new(.02,.03,.04,.82));
+        draw_text("STRIKE FORCE",16.,26.,18.,WHITE);
+        draw_text(&format!("HOSTILES  {}",self.bots.iter().filter(|b|b.alive).count()),w-145.,26.,16.,ORANGE);
+        draw_circle(w*.5,h*.5,2.,WHITE);draw_line(w*.5-10.,h*.5,w*.5-4.,h*.5,2.,WHITE);draw_line(w*.5+4.,h*.5,w*.5+10.,h*.5,2.,WHITE);
+        draw_rectangle(14.,h-62.,150.,46.,PANEL);draw_text(&format!("HP  {:03.0}",self.hp),26.,h-31.,21.,if self.hp>30.{GREEN}else{RED});
+        draw_rectangle(w-164.,h-62.,150.,46.,PANEL);draw_text(&format!("{:02} / {:03}",self.ammo,self.reserve),w-148.,h-31.,22.,WHITE);
+        draw_text(&format!("ELIMINATIONS  {}",self.kills),w*.5-70.,h-22.,16.,WHITE);
+        // Touch controls
+        draw_circle(78.,h-145.,47.,Color::new(.05,.07,.08,.42));draw_circle(78.+self.move_vec.x*25.,h-145.-self.move_vec.y*25.,19.,Color::new(.75,.78,.8,.55));
+        draw_circle(w-75.,h-115.,39.,Color::new(.9,.31,.15,.45));draw_text("FIRE",w-94.,h-109.,16.,WHITE);
+        draw_circle(w-165.,h-76.,27.,Color::new(.2,.35,.45,.6));draw_text("R",w-171.,h-69.,19.,WHITE);
+        draw_text("DRAG RIGHT SIDE TO AIM",w*.5-92.,h-16.,12.,Color::new(.8,.83,.86,.75));
+    }
 }
 
-#[macroquad::main("ListStudio")]
+fn panel_button(label:&str,x:f32,y:f32,w:f32,h:f32,primary:bool)->bool {
+    let r=Rect::new(x,y,w,h);let hover=r.contains(mouse_position().into());
+    draw_rectangle(x,y,w,h,if primary {if hover {Color::new(1.,.4,.2,1.)}else{ORANGE}} else {Color::new(.1,.14,.17,1.)});
+    draw_rectangle_lines(x,y,w,h,1.,Color::new(.38,.43,.46,1.));
+    draw_text(label,x+20.,y+h*.66,18.,WHITE);
+    is_mouse_button_pressed(MouseButton::Left)&&hover
+}
+fn menu(g:&Game) -> bool {
+    let w=screen_width();let h=screen_height();clear_background(BG);
+    // graphic industrial silhouette
+    draw_rectangle(0.,h*.52,w,h*.48,Color::new(.07,.10,.12,1.));
+    for i in 0..10 {let x=i as f32*w/9.;draw_rectangle(x,h*.48+(i%3) as f32*12.,w*.055,h*.52,Color::new(.11,.15,.17,1.));draw_rectangle(x+8.,h*.55,4.,h*.15,Color::new(.75,.25,.13,.8));}
+    draw_rectangle(0.,0.,w,h,Color::new(.015,.025,.035,.28));
+    draw_text("FOX TACTICAL DIVISION  /  ONLINE CONTENT",34.,42.,14.,Color::new(.78,.39,.24,1.));
+    draw_text("STRIKE",34.,h*.29,64.,WHITE);draw_text("FORCE",34.,h*.29+61.,64.,ORANGE);
+    draw_text("MOBILE TACTICAL FPS",39.,h*.29+93.,17.,Color::new(.69,.75,.78,1.));
+    let bx=38.;let by=h*.52;
+    let play=panel_button("DEPLOY  /  START MATCH",bx,by,300.,52.,true);
+    panel_button("OPERATORS  /  COMING SOON",bx,by+65.,300.,46.,false);
+    panel_button("SETTINGS  /  DEFAULT",bx,by+122.,300.,46.,false);
+    let status=match &g.download {DownloadState::Idle=>"CONTENT: NOT STARTED".to_string(),DownloadState::Running=>"DOWNLOADING GAME CONTENT FROM GITHUB...".to_string(),DownloadState::Done(s)=>s.clone(),DownloadState::Failed(e)=>format!("CONTENT SERVER UNAVAILABLE: {}",e.chars().take(55).collect::<String>())};
+    draw_text(&status,38.,h-28.,13.,Color::new(.65,.72,.75,1.));
+    draw_text("BUILD 0.1.0  ·  ANDROID",w-205.,h-28.,13.,Color::new(.48,.55,.59,1.));
+    play
+}
+#[macroquad::main("STRIKE FORCE")]
 async fn main() {
-    let mut parts = vec![Part {
-        name: "Part".to_string(),
-        kind: 0,
-        color: Color::new(0.68, 0.73, 0.80, 1.0),
-    }];
-    let mut selected: usize = 3;
-    let mut active_tool = 0usize;
-    let mut active_tab = 0usize;
-    let mut bottom_tab = 0usize;
-    let mut camera_angle = 0.0f32;
-    let mut play_mode = false;
-    let mut show_output = true;
-    let mut project_name = "Untitled".to_string();
-
+    let mut g=Game::new();
     loop {
-        let w = screen_width();
-        let h = screen_height();
-        let top_h = 40.0;
-        let ribbon_h = 76.0;
-        let left_w = (w * 0.19).clamp(180.0, 245.0);
-        let right_w = (w * 0.22).clamp(215.0, 285.0);
-        let bottom_h = if show_output { 112.0 } else { 31.0 };
-        let center_x = left_w;
-        let center_w = (w - left_w - right_w).max(260.0);
-        let content_y = top_h + ribbon_h;
-        let content_h = (h - content_y - bottom_h).max(180.0);
-        let right_x = w - right_w;
-        clear_background(BG);
-
-        // Window title and main menu.
-        draw_rectangle(0.0, 0.0, w, top_h, BAR);
-        draw_text("LS", 13.0, 27.0, 20.0, Color::new(0.30, 0.66, 1.0, 1.0));
-        draw_text("ListStudio", 42.0, 26.0, 17.0, TEXT);
-        draw_text("  /  ", 130.0, 26.0, 15.0, MUTED);
-        draw_text(&project_name, 158.0, 26.0, 15.0, TEXT);
-        let menus = ["File", "Edit", "View", "Model", "Test", "Window", "Help"];
-        let mut mx = 285.0;
-        for (i, label) in menus.iter().enumerate() {
-            if button(label, mx, 5.0, 55.0, 29.0, false, false) {
-                active_tab = i.min(5);
-            }
-            mx += 58.0;
-        }
-        let play_x = w - 188.0;
-        if button(if play_mode { "STOP" } else { "▶  PLAY" }, play_x, 5.0, 82.0, 30.0, play_mode, true) {
-            play_mode = !play_mode;
-        }
-        if button("PUBLISH", w - 98.0, 5.0, 88.0, 30.0, false, false) {
-            bottom_tab = 3;
-            show_output = true;
-        }
-
-        // Ribbon tabs.
-        draw_rectangle(0.0, top_h, w, ribbon_h, PANEL);
-        let tabs = ["HOME", "MODEL", "TERRAIN", "TEST", "VIEW", "PLUGINS"];
-        let mut tx = 12.0;
-        for (i, label) in tabs.iter().enumerate() {
-            let tw = if i == 2 { 82.0 } else { 72.0 };
-            if button(label, tx, top_h + 5.0, tw, 25.0, active_tab == i, false) {
-                active_tab = i;
-            }
-            tx += tw + 5.0;
-        }
-        draw_line(0.0, top_h + 34.0, w, top_h + 34.0, 1.0, LINE);
-
-        let mut tool_x = 14.0;
-        let tool_y = top_h + 42.0;
-        let tool_specs = [("Select", 0), ("Move", 1), ("Rotate", 2), ("Scale", 3), ("Terrain", 4)];
-        for (label, id) in tool_specs {
-            if button(label, tool_x, tool_y, 66.0, 30.0, active_tool == id, false) {
-                active_tool = id;
-            }
-            tool_x += 71.0;
-        }
-        if button("+ Part", tool_x + 5.0, tool_y, 76.0, 30.0, false, true) {
-            let n = parts.len() + 1;
-            parts.push(Part {
-                name: format!("Part ({n})"),
-                kind: 0,
-                color: Color::new(0.67, 0.74, 0.84, 1.0),
-            });
-            selected = parts.len() + 2;
-        }
-        if button("Folder", tool_x + 88.0, tool_y, 68.0, 30.0, false, false) {
-            bottom_tab = 1;
-            show_output = true;
-        }
-        if button("Output", tool_x + 163.0, tool_y, 68.0, 30.0, bottom_tab == 0, false) {
-            bottom_tab = 0;
-            show_output = true;
-        }
-        if button("−", w - 44.0, tool_y, 30.0, 30.0, false, false) {
-            show_output = !show_output;
-        }
-
-        // Explorer panel.
-        draw_rectangle(0.0, content_y, left_w, h - content_y, PANEL);
-        section_title("EXPLORER", 0.0, content_y, left_w);
-        if button("+", left_w - 31.0, content_y + 3.0, 25.0, 21.0, false, false) {
-            let n = parts.len() + 1;
-            parts.push(Part { name: format!("Part ({n})"), kind: 0, color: Color::new(0.72, 0.76, 0.83, 1.0) });
-            selected = parts.len() + 2;
-        }
-        let tree = [("▾", "Workspace", 0usize), ("  ◇", "Camera", 1usize), ("  ▣", "Baseplate", 2usize)];
-        for (i, (ico, name, id)) in tree.iter().enumerate() {
-            let y = content_y + 40.0 + i as f32 * 27.0;
-            if selected == *id { draw_rectangle(4.0, y - 18.0, left_w - 8.0, 24.0, BLUE); }
-            draw_text(ico, 12.0, y, 14.0, MUTED);
-            draw_text(name, 39.0, y, 14.0, TEXT);
-            if is_mouse_button_pressed(MouseButton::Left) && inside(4.0, y - 18.0, left_w - 8.0, 24.0, mouse_position().into()) {
-                selected = *id;
-            }
-        }
-        for (i, part) in parts.iter().enumerate() {
-            let y = content_y + 121.0 + i as f32 * 26.0;
-            if y > h - bottom_h - 12.0 { break; }
-            if selected == i + 3 { draw_rectangle(4.0, y - 18.0, left_w - 8.0, 24.0, BLUE); }
-            draw_text("  ▪", 12.0, y, 14.0, Color::new(0.38, 0.72, 0.98, 1.0));
-            draw_text(&part.name, 39.0, y, 14.0, TEXT);
-            if is_mouse_button_pressed(MouseButton::Left) && inside(4.0, y - 18.0, left_w - 8.0, 24.0, mouse_position().into()) {
-                selected = i + 3;
-            }
-        }
-
-        // Viewport with tabs, viewport controls and scene.
-        draw_rectangle(center_x, content_y, center_w, content_h, VIEW);
-        draw_rectangle(center_x, content_y, center_w, 31.0, BAR);
-        draw_text("▣  Workspace", center_x + 12.0, content_y + 21.0, 13.0, TEXT);
-        draw_text("Perspective  ▾", center_x + center_w - 122.0, content_y + 20.0, 12.0, MUTED);
-        main_scene(&parts, selected, center_x, content_y + 31.0, center_w, content_h - 31.0, camera_angle);
-        if button("⟳", center_x + center_w - 36.0, content_y + 37.0, 28.0, 26.0, false, false) {
-            camera_angle += 0.35;
-        }
-        if button("2D", center_x + center_w - 70.0, content_y + 37.0, 28.0, 26.0, false, false) {
-            camera_angle = 0.0;
-        }
-        if play_mode {
-            draw_rectangle(center_x + 12.0, content_y + 42.0, 105.0, 26.0, GREEN);
-            draw_text("PLAYING", center_x + 25.0, content_y + 60.0, 12.0, WHITE);
-        }
-
-        // Properties panel.
-        draw_rectangle(right_x, content_y, right_w, h - content_y, PANEL);
-        section_title("PROPERTIES", right_x, content_y, right_w);
-        let selected_name = if selected < 3 {
-            ["Workspace", "Camera", "Baseplate"][selected]
+        let dt=get_frame_time().min(.05);
+        if g.menu {
+            if menu(&g) {g.start();}
+        } else if g.paused {
+            clear_background(BG);draw_text("PAUSED",40.,90.,48.,WHITE);
+            if panel_button("RESUME",40.,125.,220.,50.,true){g.paused=false;}
+            if panel_button("MAIN MENU",40.,188.,220.,50.,false){g.menu=true;g.paused=false;}
         } else {
-            parts.get(selected - 3).map(|p| p.name.as_str()).unwrap_or("Part")
-        };
-        draw_text(selected_name, right_x + 12.0, content_y + 51.0, 15.0, Color::new(0.40, 0.72, 1.0, 1.0));
-        draw_line(right_x + 8.0, content_y + 62.0, w - 8.0, content_y + 62.0, 1.0, LINE);
-        let groups = [("TRANSFORM", "Position", "0, 2, 0", "Rotation", "0, 0, 0", "Size", "4, 1, 4"),
-                      ("APPEARANCE", "Color", "Light stone grey", "Material", "Plastic", "Transparency", "0"),
-                      ("BEHAVIOR", "Anchored", "true", "CanCollide", "true", "CastShadow", "true")];
-        let mut py = content_y + 85.0;
-        for (title, a, av, b, bv, c, cv) in groups {
-            draw_text(title, right_x + 12.0, py, 12.0, MUTED);
-            py += 21.0;
-            for (label, value) in [(a, av), (b, bv), (c, cv)] {
-                draw_text(label, right_x + 13.0, py, 12.0, TEXT);
-                draw_rectangle(right_x + 100.0, py - 15.0, right_w - 111.0, 21.0, PANEL_DARK);
-                draw_text(value, right_x + 106.0, py, 11.0, MUTED);
-                py += 27.0;
+            // Mobile touch: left half is virtual movement, right half is look.
+            g.move_vec=Vec2::ZERO;
+            for t in touches() {
+                let p=t.position;
+                if p.x<screen_width()*.42 {
+                    let v=(p-vec2(78.,screen_height()-145.))/48.;
+                    g.move_vec=vec2(v.x.clamp(-1.,1.),-v.y.clamp(-1.,1.));
+                } else if p.x>screen_width()-125. && p.y>screen_height()-175. {
+                    if t.phase==TouchPhase::Started {g.shoot();}
+                } else if p.x>screen_width()*.42 {
+                    if t.phase==TouchPhase::Started {g.look_finger=Some(t.id);g.last_touch=p;}
+                    if g.look_finger==Some(t.id) && t.phase==TouchPhase::Moved {
+                        let d=p-g.last_touch;g.yaw+=d.x*.006;g.pitch=(g.pitch-d.y*.005).clamp(-1.1,1.1);g.last_touch=p;
+                    }
+                    if t.phase==TouchPhase::Ended {g.look_finger=None;}
+                }
             }
-            py += 8.0;
+            if is_key_pressed(KeyCode::Escape) {g.paused=true;}
+            if is_key_pressed(KeyCode::R) && g.reload<=0. && g.reserve>0 {g.reload=1.5;}
+            if is_mouse_button_pressed(MouseButton::Left) {g.shoot();}
+            g.update(dt);g.world();
+            let w=screen_width();let h=screen_height();
+            if panel_button("Ⅱ",w-54.,12.,40.,34.,false){g.paused=true;}
+            if g.hp<=0. {g.paused=true;}
+            // quick reload touch button
+            if is_mouse_button_pressed(MouseButton::Right) && g.reload<=0. {g.reload=1.5;}
+            let _=h;
         }
-
-        // Bottom dock: Output / Assets / Toolbox / Publish.
-        let dock_y = h - bottom_h;
-        draw_rectangle(0.0, dock_y, w, bottom_h, PANEL_DARK);
-        draw_line(0.0, dock_y, w, dock_y, 1.0, LINE);
-        let dock_tabs = ["OUTPUT", "ASSETS", "TOOLBOX", "PUBLISH"];
-        let mut dx = 12.0;
-        for (i, label) in dock_tabs.iter().enumerate() {
-            if button(label, dx, dock_y + 5.0, 78.0, 24.0, bottom_tab == i, false) {
-                bottom_tab = i;
-                show_output = true;
-            }
-            dx += 83.0;
-        }
-        let message = match bottom_tab {
-            0 => "ListStudio ready.  Scene loaded successfully.  No errors.",
-            1 => "Assets  |  Models     Images     Audio     Materials",
-            2 => "Toolbox  |  Search models, meshes and community assets",
-            _ => "Publishing is not connected yet. Save and account integration are still in development.",
-        };
-        draw_text(message, 15.0, dock_y + 55.0, 13.0, MUTED);
-        draw_text(if play_mode { "Play test running" } else { "Ready" }, 14.0, h - 8.0, 10.0, MUTED);
-
-        // Clicking the viewport with the Move tool gives a visible camera nudge.
-        if is_mouse_button_pressed(MouseButton::Left) {
-            let p = mouse_position();
-            if inside(center_x, content_y + 31.0, center_w, content_h - 31.0, p.into()) && active_tool == 1 {
-                camera_angle += 0.06;
-            }
-        }
-
         next_frame().await;
     }
 }
