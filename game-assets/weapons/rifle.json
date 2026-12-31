@@ -1,0 +1,10 @@
+{
+  "id":"service-rifle",
+  "display_name":"SF-556",
+  "category":"assault_rifle",
+  "magazine":30,
+  "reserve":90,
+  "damage":35,
+  "fire_interval_seconds":0.16,
+  "reload_seconds":1.5
+}
