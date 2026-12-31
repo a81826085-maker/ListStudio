@@ -1,0 +1,9 @@
+{
+  "profile":"security_bot",
+  "count":5,
+  "health":100,
+  "move_speed":1.6,
+  "engage_distance":21,
+  "attack_cooldown":2.1,
+  "accuracy_percent":24
+}
