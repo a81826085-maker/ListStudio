@@ -1,0 +1,14 @@
+{
+  "id": "industrial-zone",
+  "display_name": "INDUSTRIAL ZONE",
+  "bounds": [58, 58],
+  "spawn": [0, 1.7, 17],
+  "bombsite_a": [18, 0, -3],
+  "structures": [
+    {"type":"warehouse","position":[-19,2,-17],"size":[12,4,10]},
+    {"type":"warehouse","position":[18,2,-19],"size":[13,4,12]},
+    {"type":"warehouse","position":[-19,2,15],"size":[11,4,9]},
+    {"type":"container","position":[-5,1.3,-8],"size":[9,2.6,2.8],"material":"rust"},
+    {"type":"container","position":[7,1.3,-14],"size":[8,2.6,2.8],"material":"blue"}
+  ]
+}
