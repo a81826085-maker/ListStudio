@@ -4,6 +4,22 @@
     {
       "path": "config/gameplay.json",
       "url": "https://raw.githubusercontent.com/a81826085-maker/ListStudio/strike-force-mobile/game-assets/config/gameplay.json"
+    },
+    {
+      "path": "maps/industrial-zone.json",
+      "url": "https://raw.githubusercontent.com/a81826085-maker/ListStudio/strike-force-mobile/game-assets/maps/industrial-zone.json"
+    },
+    {
+      "path": "weapons/rifle.json",
+      "url": "https://raw.githubusercontent.com/a81826085-maker/ListStudio/strike-force-mobile/game-assets/weapons/rifle.json"
+    },
+    {
+      "path": "bots/default.json",
+      "url": "https://raw.githubusercontent.com/a81826085-maker/ListStudio/strike-force-mobile/game-assets/bots/default.json"
+    },
+    {
+      "path": "ui/theme.json",
+      "url": "https://raw.githubusercontent.com/a81826085-maker/ListStudio/strike-force-mobile/game-assets/ui/theme.json"
     }
   ]
 }
