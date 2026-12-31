@@ -16,7 +16,7 @@ enum DownloadState { Idle, Running, Done(String), Failed(String) }
 
 struct Bot { pos: Vec3, hp: f32, alive: bool, cooldown: f32, phase: f32 }
 struct Game {
-    menu: bool, paused: bool, hp: f32, ammo: i32, reserve: i32, kills: i32,
+    menu: bool, paused: bool, settings_open: bool, english: bool, hp: f32, ammo: i32, reserve: i32, kills: i32,
     yaw: f32, pitch: f32, player: Vec3, bots: Vec<Bot>, fire_cd: f32, reload: f32,
     look_finger: Option<u64>, move_vec: Vec2, last_touch: Vec2,
     download_rx: Receiver<Result<String,String>>, download: DownloadState,
@@ -43,7 +43,7 @@ impl Game {
             })();
             let _ = tx.send(result);
         });
-        Self { menu:true, paused:false, hp:100.0, ammo:30, reserve:90, kills:0, yaw:0.0, pitch:0.0,
+        Self { menu:true, paused:false, settings_open:false, english:false, hp:100.0, ammo:30, reserve:90, kills:0, yaw:0.0, pitch:0.0,
             player:vec3(0.0,1.7,17.0), bots:Self::bots(), fire_cd:0.0, reload:0.0,
             look_finger:None, move_vec:Vec2::ZERO, last_touch:Vec2::ZERO, download_rx:rx, download:DownloadState::Running }
     }
@@ -124,9 +124,9 @@ impl Game {
         draw_rectangle(w-164.,h-62.,150.,46.,PANEL);draw_text(&format!("{:02} / {:03}",self.ammo,self.reserve),w-148.,h-31.,22.,WHITE);
         draw_text(&format!("ELIMINATIONS  {}",self.kills),w*0.5-70.,h-22.,16.,WHITE);
         // Touch controls
-        draw_circle(78.,h-145.,47.,Color::new(0.05,0.07,0.08,0.42));draw_circle(78.+self.move_vec.x*25.,h-145.-self.move_vec.y*25.,19.,Color::new(0.75,0.78,0.8,0.55));
-        draw_circle(w-75.,h-115.,39.,Color::new(0.9,0.31,0.15,0.45));draw_text("FIRE",w-94.,h-109.,16.,WHITE);
-        draw_circle(w-165.,h-76.,27.,Color::new(0.2,0.35,0.45,0.6));draw_text("R",w-171.,h-69.,19.,WHITE);
+        draw_circle(62.,h-104.,34.,Color::new(0.05,0.07,0.08,0.34));draw_circle(62.+self.move_vec.x*18.,h-104.-self.move_vec.y*18.,13.,Color::new(0.75,0.78,0.8,0.48));
+        draw_circle(w-58.,h-91.,28.,Color::new(0.9,0.31,0.15,0.42));draw_text("FIRE",w-76.,h-86.,12.,WHITE);
+        draw_circle(w-111.,h-54.,19.,Color::new(0.2,0.35,0.45,0.55));draw_text("R",w-116.,h-48.,14.,WHITE);
         draw_text("DRAG RIGHT SIDE TO AIM",w*0.5-92.,h-16.,12.,Color::new(0.8,0.83,0.86,0.75));
     }
 }
@@ -136,9 +136,9 @@ fn panel_button(label:&str,x:f32,y:f32,w:f32,h:f32,primary:bool)->bool {
     draw_rectangle(x,y,w,h,if primary {if hover {Color::new(1.,0.4,0.2,1.)}else{ORANGE}} else {Color::new(0.1,0.14,0.17,1.)});
     draw_rectangle_lines(x,y,w,h,1.,Color::new(0.38,0.43,0.46,1.));
     draw_text(label,x+20.,y+h*0.66,18.,WHITE);
-    is_mouse_button_pressed(MouseButton::Left)&&hover
+    is_mouse_button_pressed(MouseButton::Left)&&hover || touches().iter().any(|t|t.phase==TouchPhase::Started && r.contains(t.position))
 }
-fn menu(g:&Game) -> bool {
+fn menu(g:&mut Game) -> bool {
     let w=screen_width();let h=screen_height();clear_background(BG);
     // graphic industrial silhouette
     draw_rectangle(0.,h*0.52,w,h*0.48,Color::new(0.07,0.10,0.12,1.));
@@ -148,9 +148,14 @@ fn menu(g:&Game) -> bool {
     draw_text("STRIKE",34.,h*0.29,64.,WHITE);draw_text("FORCE",34.,h*0.29+61.,64.,ORANGE);
     draw_text("MOBILE TACTICAL FPS",39.,h*0.29+93.,17.,Color::new(0.69,0.75,0.78,1.));
     let bx=38.;let by=h*0.52;
-    let play=panel_button("DEPLOY  /  START MATCH",bx,by,300.,52.,true);
-    panel_button("OPERATORS  /  COMING SOON",bx,by+65.,300.,46.,false);
-    panel_button("SETTINGS  /  DEFAULT",bx,by+122.,300.,46.,false);
+    let play=panel_button(if g.english {"DEPLOY / START MATCH"} else {"В БОЙ / НАЧАТЬ МАТЧ"},bx,by,260.,44.,true);
+    panel_button(if g.english {"OPERATORS / SOON"} else {"ОПЕРАТОРЫ / СКОРО"},bx,by+54.,260.,38.,false);
+    if panel_button(if g.english {"SETTINGS"} else {"НАСТРОЙКИ"},bx,by+102.,260.,38.,false) { g.settings_open=!g.settings_open; }
+    if g.settings_open {
+        draw_rectangle(bx,by+151.,280.,82.,PANEL);
+        draw_text(if g.english {"LANGUAGE"} else {"ЯЗЫК"},bx+12.,by+177.,15.,WHITE);
+        if panel_button(if g.english {"ENGLISH"} else {"РУССКИЙ"},bx+112.,by+158.,150.,32.,true) { g.english=!g.english; }
+    }
     let status=match &g.download {DownloadState::Idle=>"CONTENT: NOT STARTED".to_string(),DownloadState::Running=>"DOWNLOADING GAME CONTENT FROM GITHUB...".to_string(),DownloadState::Done(s)=>s.clone(),DownloadState::Failed(e)=>format!("CONTENT SERVER UNAVAILABLE: {}",e.chars().take(55).collect::<String>())};
     draw_text(&status,38.,h-28.,13.,Color::new(0.65,0.72,0.75,1.));
     draw_text("BUILD 0.1.0  ·  ANDROID",w-205.,h-28.,13.,Color::new(0.48,0.55,0.59,1.));
@@ -173,11 +178,11 @@ async fn main() {
             for t in touches() {
                 let p=t.position;
                 if p.x<screen_width()*0.42 {
-                    let v=(p-vec2(78.,screen_height()-145.))/48.;
+                    let v=(p-vec2(62.,screen_height()-104.))/35.;
                     g.move_vec=vec2(v.x.clamp(-1.,1.),-v.y.clamp(-1.,1.));
-                } else if p.x>screen_width()-125. && p.y>screen_height()-175. {
+                } else if p.x>screen_width()-91. && p.y>screen_height()-126. {
                     if t.phase==TouchPhase::Started {g.shoot();}
-                } else if p.x>screen_width()-205. && p.x<screen_width()-125. && p.y>screen_height()-115. {
+                } else if p.x>screen_width()-135. && p.x<screen_width()-86. && p.y>screen_height()-79. {
                     if t.phase==TouchPhase::Started && g.reload<=0. && g.reserve>0 {g.reload=1.5;}
                 } else if p.x>screen_width()*0.42 {
                     if t.phase==TouchPhase::Started {g.look_finger=Some(t.id);g.last_touch=p;}
