@@ -1,0 +1,8 @@
+{
+  "game": "STRIKE FORCE MOBILE",
+  "map": "Industrial Zone",
+  "mode": "Training",
+  "bots": 5,
+  "player": { "health": 100, "magazine": 30, "reserve": 90 },
+  "content_version": "0.1.0"
+}
