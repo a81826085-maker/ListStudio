@@ -1,0 +1,29 @@
+name: Build STRIKE FORCE 3D model pack
+on:
+  push:
+    branches: [strike-force-mobile]
+    paths:
+      - "tools/build_models.py"
+      - ".github/workflows/build-models.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: strike-force-mobile
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+      - name: Generate professional hard-surface GLB models
+        run: blender --background --python tools/build_models.py
+      - name: Commit generated models to GitHub
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add game-assets/models/*.glb
+          git diff --cached --quiet || (git commit -m "Generate STRIKE FORCE 3D model pack" && git push)
