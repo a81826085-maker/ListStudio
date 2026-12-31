@@ -177,6 +177,8 @@ async fn main() {
                     g.move_vec=vec2(v.x.clamp(-1.,1.),-v.y.clamp(-1.,1.));
                 } else if p.x>screen_width()-125. && p.y>screen_height()-175. {
                     if t.phase==TouchPhase::Started {g.shoot();}
+                } else if p.x>screen_width()-205. && p.x<screen_width()-125. && p.y>screen_height()-115. {
+                    if t.phase==TouchPhase::Started && g.reload<=0. && g.reserve>0 {g.reload=1.5;}
                 } else if p.x>screen_width()*0.42 {
                     if t.phase==TouchPhase::Started {g.look_finger=Some(t.id);g.last_touch=p;}
                     if g.look_finger==Some(t.id) && t.phase==TouchPhase::Moved {
