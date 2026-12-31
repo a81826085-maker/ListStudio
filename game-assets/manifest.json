@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
   "files": [
     {
       "path": "config/gameplay.json",
@@ -20,6 +20,26 @@
     {
       "path": "ui/theme.json",
       "url": "https://raw.githubusercontent.com/a81826085-maker/ListStudio/strike-force-mobile/game-assets/ui/theme.json"
+    },
+    {
+      "path": "models/operator_tactical.glb",
+      "url": "https://raw.githubusercontent.com/a81826085-maker/ListStudio/strike-force-mobile/game-assets/models/operator_tactical.glb"
+    },
+    {
+      "path": "models/sf556_rifle.glb",
+      "url": "https://raw.githubusercontent.com/a81826085-maker/ListStudio/strike-force-mobile/game-assets/models/sf556_rifle.glb"
+    },
+    {
+      "path": "models/sidearm.glb",
+      "url": "https://raw.githubusercontent.com/a81826085-maker/ListStudio/strike-force-mobile/game-assets/models/sidearm.glb"
+    },
+    {
+      "path": "models/field_knife.glb",
+      "url": "https://raw.githubusercontent.com/a81826085-maker/ListStudio/strike-force-mobile/game-assets/models/field_knife.glb"
+    },
+    {
+      "path": "models/industrial_props.glb",
+      "url": "https://raw.githubusercontent.com/a81826085-maker/ListStudio/strike-force-mobile/game-assets/models/industrial_props.glb"
     }
   ]
 }
