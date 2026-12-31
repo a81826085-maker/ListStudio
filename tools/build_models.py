@@ -1,7 +1,7 @@
 import bpy, math, os
 from mathutils import Vector
 
-OUT = os.path.join(os.path.dirname(__file__), "game-assets", "models")
+OUT = os.path.join(os.path.dirname(__file__), "..", "game-assets", "models")
 os.makedirs(OUT, exist_ok=True)
 bpy.ops.object.select_all(action='SELECT'); bpy.ops.object.delete(use_global=False)
 for m in bpy.data.materials: bpy.data.materials.remove(m)
