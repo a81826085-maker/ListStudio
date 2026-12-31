@@ -142,7 +142,7 @@ fn menu(g:&Game) -> bool {
     let w=screen_width();let h=screen_height();clear_background(BG);
     // graphic industrial silhouette
     draw_rectangle(0.,h*0.52,w,h*0.48,Color::new(0.07,0.10,0.12,1.));
-    for i in 0.0.10 {let x=i as f32*w/9.;draw_rectangle(x,h*0.48+(i%3) as f32*12.,w*0.055,h*0.52,Color::new(0.11,0.15,0.17,1.));draw_rectangle(x+8.,h*0.55,4.,h*0.15,Color::new(0.75,0.25,0.13,0.8));}
+    for i in 0..10 {let x=i as f32*w/9.;draw_rectangle(x,h*0.48+(i%3) as f32*12.,w*0.055,h*0.52,Color::new(0.11,0.15,0.17,1.));draw_rectangle(x+8.,h*0.55,4.,h*0.15,Color::new(0.75,0.25,0.13,0.8));}
     draw_rectangle(0.,0.,w,h,Color::new(0.015,0.025,0.035,0.28));
     draw_text("FOX TACTICAL DIVISION  /  ONLINE CONTENT",34.,42.,14.,Color::new(0.78,0.39,0.24,1.));
     draw_text("STRIKE",34.,h*0.29,64.,WHITE);draw_text("FORCE",34.,h*0.29+61.,64.,ORANGE);
