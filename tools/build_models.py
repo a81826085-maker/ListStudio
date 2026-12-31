@@ -48,7 +48,7 @@ def export(name, prefix):
     objs=[o for o in bpy.context.scene.objects if o.name.startswith(prefix)]
     for o in objs: o.select_set(True)
     bpy.context.view_layer.objects.active=objs[0]
-    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT,name+".glb"), export_format='GLB', use_selection=True, export_apply=True)
+    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT,name if name.lower().endswith(".glb") else name+".glb"), export_format='GLB', use_selection=True, export_apply=True)
     for o in objs: bpy.data.objects.remove(o, do_unlink=True)
 
 # High-detail operator: layered plate carrier, helmet, visor, pouches, gloves, boots and radio.
