@@ -140,3 +140,5 @@ cube(p+"barricade",(0,0,0),(2.2,.9,.55),MAT["concrete"],.08)
 for x in [-.65,-.2,.25,.7]: cube(p+"hazard_stripe",(x,.01,-.285),(.2,.82,.025),MAT["yellow"],.01)
 export("industrial_props.glb",p)
 print("STRIKE FORCE model pack exported to", OUT)
+
+# Rebuild trigger: GLB exporter dependency fix.
